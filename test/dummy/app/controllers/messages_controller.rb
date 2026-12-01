@@ -12,7 +12,6 @@ class MessagesController < ApplicationController
   end
 
   def permanent
-    @messages = Message.all
   end
 
   def section

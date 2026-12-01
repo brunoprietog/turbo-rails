@@ -120,43 +120,49 @@ class BroadcastsTest < ApplicationSystemTestCase
     assert_no_text original.content
   end
 
-  test "the turbo-cable-stream-source does not unsubscribe+resubscribe within turbo-permanent" do
-    visit permanent_messages_path
-    assert_selector "turbo-cable-stream-source[connected]"
+  test "the turbo-cable-stream-source stays connected through a morph refresh" do
+    message = Message.create!(content: "original content")
 
-    cable_stream_source = find("turbo-cable-stream-source")
-    cable_stream_source.execute_script <<~JS
-      const el = this;
-      
-      let removedOnce = false;
-      el.reconnectedObserver = new MutationObserver((mutations) => {
-        mutations.forEach((m) => {
-          const isConnected = el.hasAttribute("connected");
-          if (m.oldValue === "" && !isConnected) {
-            removedOnce = true;
-            el.setAttribute("disconnected", "");
-          }
-          if (removedOnce && m.oldValue == null && isConnected) {
-            el.setAttribute("reconnected", "");
-          }
-        });
-      });
-      el.reconnectedObserver.observe(el, { attributes: true, attributeOldValue: true, attributeFilter: ["connected"] });
+    visit message_path(message)
+    assert_turbo_cable_stream_source message, connected: true
+
+    message.update!(content: "refreshed content")
+    message.broadcast_refresh
+
+    assert_text message.content
+    assert_turbo_cable_stream_source message, connected: true
+  end
+
+  test "the turbo-cable-stream-source keeps its subscription during a permanent move and releases it on removal" do
+    visit permanent_messages_path
+    assert_turbo_cable_stream_source "messages", connected: true
+
+    find(:turbo_cable_stream_source, "messages").execute_script <<~JS
+      window.permanentStreamSource = this
+      window.permanentSubscription = this.subscription
+      const unsubscribe = this.subscription.unsubscribe.bind(this.subscription)
+      this.subscription.unsubscribe = () => {
+        unsubscribe()
+        document.documentElement.setAttribute("data-permanent-unsubscribed", "")
+      }
     JS
 
-    assert_text "Navigations: 0"
     click_link "Navigate"
     assert_text "Navigations: 1"
+    assert_turbo_cable_stream_source "messages", connected: true
+    assert evaluate_script("window.permanentStreamSource === document.querySelector('turbo-cable-stream-source')")
+    assert evaluate_script("window.permanentSubscription === window.permanentStreamSource.subscription")
+    assert_no_selector "html[data-permanent-unsubscribed]", wait: 0
 
-    assert_selector "turbo-cable-stream-source[connected]"
-    assert_no_selector "turbo-cable-stream-source[disconnected]"
-    assert_no_selector "turbo-cable-stream-source[reconnected]"
+    click_link "Leave"
+    assert_no_turbo_cable_stream_source "messages"
+    assert_selector "html[data-permanent-unsubscribed]"
   end
 
   private
 
   def reconnect_cable_stream_source(from:, to:)
-    cable_stream_source = find("turbo-cable-stream-source[signed-stream-name=#{signed_stream_name(from)}]")
+    cable_stream_source = find(:turbo_cable_stream_source, signed_stream_name: from)
 
     cable_stream_source.execute_script <<~JS, signed_stream_name(to)
       this.setAttribute("signed-stream-name", arguments[0])
