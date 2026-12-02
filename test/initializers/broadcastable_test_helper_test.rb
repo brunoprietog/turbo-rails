@@ -67,4 +67,20 @@ class Turbo::BroadcastableTestHelperInstallationTest < ActiveSupport::TestCase
   ensure
     adapter&.unsubscribe("messages", listener)
   end
+
+  test "automatic assertions preserve the order of nested broadcasts" do
+    adapter = ActionCable.server.pubsub
+    listener = ->(payload) do
+      ActionCable.server.broadcast "messages", "nested" if ActiveSupport::JSON.decode(payload) == "initial"
+    end
+    adapter.subscribe("messages", listener)
+
+    captured = capture_broadcasts("messages") do
+      ActionCable.server.broadcast "messages", "initial"
+    end
+
+    assert_equal ["initial", "nested"], captured
+  ensure
+    adapter&.unsubscribe("messages", listener)
+  end
 end

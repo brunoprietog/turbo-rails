@@ -89,8 +89,8 @@ module Turbo
 
       module AdapterObserver
         def broadcast(stream, payload)
-          capture = Capture.current
-          super.tap { capture&.broadcast(stream, payload) }
+          Capture.current&.broadcast(stream, payload)
+          super
         end
       end
 
