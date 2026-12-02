@@ -3,6 +3,10 @@ require "test_helper"
 class Turbo::Broadcastable::TestHelper::CaptureTurboStreamBroadcastsTest < ActiveSupport::TestCase
   include Turbo::Broadcastable::TestHelper
 
+  test "explicit inclusion uses the Action Cable test adapter" do
+    assert_instance_of ActionCable::SubscriptionAdapter::Test, ActionCable.server.pubsub
+  end
+
   test "#capture_turbo_stream_broadcasts returns <turbo-stream> elements broadcast on a stream name" do
     message = Message.new(id: 1)
 

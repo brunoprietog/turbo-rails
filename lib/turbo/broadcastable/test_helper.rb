@@ -1,14 +1,6 @@
 module Turbo
   module Broadcastable
-    module TestHelper
-      extend ActiveSupport::Concern
-
-      included do
-        include ActionCable::TestHelper
-
-        include Turbo::Streams::StreamName
-      end
-
+    module BroadcastAssertions # :nodoc:
       # Asserts that `<turbo-stream>` elements were broadcast over Action Cable
       #
       # ==== Arguments
@@ -168,6 +160,17 @@ module Turbo
 
           document.at("body").element_children
         end
+      end
+    end
+    private_constant :BroadcastAssertions
+
+    module TestHelper
+      extend ActiveSupport::Concern
+      include BroadcastAssertions
+
+      included do
+        include ActionCable::TestHelper
+        include Turbo::Streams::StreamName
       end
     end
   end
