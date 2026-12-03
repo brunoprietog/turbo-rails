@@ -5,8 +5,8 @@ import snakeize from "./snakeize"
 class TurboCableStreamSourceElement extends HTMLElement {
   static observedAttributes = ["channel", "signed-stream-name"]
 
-  #disconnectTimeout
-  #subscriptionRequest
+  #unsubscribeTimeout
+  #subscriptionToken
 
   constructor() {
     super()
@@ -15,9 +15,9 @@ class TurboCableStreamSourceElement extends HTMLElement {
 
   async connectedCallback() {
     connectStreamSource(this)
-    clearTimeout(this.#disconnectTimeout)
-    this.#disconnectTimeout = undefined
-    if (!this.#subscriptionRequest) await this.#subscribe()
+    clearTimeout(this.#unsubscribeTimeout)
+    this.#unsubscribeTimeout = undefined
+    if (!this.#subscriptionToken) await this.#subscribe()
   }
 
   disconnectedCallback() {
@@ -25,8 +25,8 @@ class TurboCableStreamSourceElement extends HTMLElement {
 
     if (this.closest("[id][data-turbo-permanent]")) {
       // Turbo can reinsert a permanent element in another microtask of the same turn.
-      this.#disconnectTimeout = setTimeout(() => {
-        this.#disconnectTimeout = undefined
+      this.#unsubscribeTimeout = setTimeout(() => {
+        this.#unsubscribeTimeout = undefined
         this.#unsubscribe()
       })
     } else {
@@ -35,52 +35,54 @@ class TurboCableStreamSourceElement extends HTMLElement {
   }
 
   async attributeChangedCallback(_name, oldValue, newValue) {
-    if (this.#subscriptionRequest && oldValue !== newValue) {
+    if (this.#subscriptionToken && oldValue !== newValue) {
       this.#unsubscribe()
       if (this.isConnected) await this.#subscribe()
     }
   }
 
   async #subscribe() {
-    const request = this.#subscriptionRequest = {}
-    this.subscriptionDisconnected()
-
-    const onlyCurrent = (callback) => (...args) => {
-      if (this.#subscriptionRequest === request) callback.apply(this, args)
-    }
+    const token = this.#subscriptionToken = {}
+    const isCurrentSubscription = () => this.#subscriptionToken === token
+    this.#clearConnectedAttribute()
 
     try {
       const { subscriptions } = await getConsumer()
-      if (this.#subscriptionRequest !== request) return
+      if (!isCurrentSubscription()) return
 
-      if (this.isConnected) {
-        const subscription = subscriptions.create(this.channel, {
-          received: onlyCurrent((data) => {
-            if (this.isConnected) this.dispatchMessageEvent(data)
-          }),
-          connected: onlyCurrent(this.subscriptionConnected),
-          disconnected: onlyCurrent(this.subscriptionDisconnected)
-        })
+      if (!this.isConnected) {
+        this.#subscriptionToken = undefined
+        return
+      }
 
-        if (this.#subscriptionRequest === request) {
-          this.subscription = subscription
-        } else {
-          subscription.unsubscribe()
+      const subscription = subscriptions.create(this.channel, {
+        received: (data) => {
+          if (isCurrentSubscription() && this.isConnected) this.dispatchMessageEvent(data)
+        },
+        connected: () => {
+          if (isCurrentSubscription()) this.#setConnectedAttribute()
+        },
+        disconnected: () => {
+          if (isCurrentSubscription()) this.#clearConnectedAttribute()
         }
+      })
+
+      if (isCurrentSubscription()) {
+        this.subscription = subscription
       } else {
-        this.#subscriptionRequest = undefined
+        subscription.unsubscribe()
       }
     } catch (error) {
-      if (this.#subscriptionRequest === request) this.#unsubscribe()
+      if (isCurrentSubscription()) this.#unsubscribe()
       throw error
     }
   }
 
   #unsubscribe() {
     const subscription = this.subscription
-    this.#subscriptionRequest = undefined
+    this.#subscriptionToken = undefined
     this.subscription = undefined
-    this.subscriptionDisconnected()
+    this.#clearConnectedAttribute()
     subscription?.unsubscribe()
   }
 
@@ -89,11 +91,11 @@ class TurboCableStreamSourceElement extends HTMLElement {
     return this.dispatchEvent(event)
   }
 
-  subscriptionConnected() {
+  #setConnectedAttribute() {
     this.setAttribute("connected", "")
   }
 
-  subscriptionDisconnected() {
+  #clearConnectedAttribute() {
     this.removeAttribute("connected")
   }
 

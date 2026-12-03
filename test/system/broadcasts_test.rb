@@ -138,13 +138,10 @@ class BroadcastsTest < ApplicationSystemTestCase
     assert_turbo_cable_stream_source "messages", connected: true
 
     find(:turbo_cable_stream_source, "messages").execute_script <<~JS
+      const { subscription } = this
       window.permanentStreamSource = this
-      window.permanentSubscription = this.subscription
-      const unsubscribe = this.subscription.unsubscribe.bind(this.subscription)
-      this.subscription.unsubscribe = () => {
-        unsubscribe()
-        document.documentElement.setAttribute("data-permanent-unsubscribed", "")
-      }
+      window.permanentSubscription = subscription
+      window.isPermanentSubscriptionActive = () => subscription.consumer.subscriptions.findAll(subscription.identifier).includes(subscription)
     JS
 
     click_link "Navigate"
@@ -152,11 +149,13 @@ class BroadcastsTest < ApplicationSystemTestCase
     assert_turbo_cable_stream_source "messages", connected: true
     assert evaluate_script("window.permanentStreamSource === document.querySelector('turbo-cable-stream-source')")
     assert evaluate_script("window.permanentSubscription === window.permanentStreamSource.subscription")
-    assert_no_selector "html[data-permanent-unsubscribed]", wait: 0
+    assert evaluate_script("window.isPermanentSubscriptionActive()")
 
     click_link "Leave"
     assert_no_turbo_cable_stream_source "messages"
-    assert_selector "html[data-permanent-unsubscribed]"
+    assert_selector "html" do
+      evaluate_script("!window.isPermanentSubscriptionActive()")
+    end
   end
 
   private
