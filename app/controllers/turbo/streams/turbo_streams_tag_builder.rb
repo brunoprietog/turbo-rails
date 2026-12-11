@@ -16,12 +16,6 @@
 module Turbo::Streams::TurboStreamsTagBuilder
   private
 
-  def _include_layout?(options)
-    return false if options[:turbo_stream] && !options.key?(:layout)
-
-    super
-  end
-
   def turbo_stream
     Turbo::Streams::TagBuilder.new(view_context)
   end

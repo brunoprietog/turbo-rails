@@ -8,7 +8,7 @@ class InlineStreamsController < ApplicationController
     when "named"
       render turbo_stream: [stream, String.new(turbo_stream.remove("stale-message"))], layout: "named_stream", locals: { layout_message: "Named layout" }, assigns: { layout_suffix: " from assigns" }
     when "html"
-      render turbo_stream: stream, layout: "named_stream", formats: [ :html ]
+      render turbo_stream: stream, layout: "named_stream", formats: [ :html ], status: :accepted
     when "disabled"
       render turbo_stream: stream, layout: false
     when "template"

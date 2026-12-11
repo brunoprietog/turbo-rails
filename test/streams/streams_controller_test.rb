@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Turbo::StreamsControllerTest < ActionDispatch::IntegrationTest
+  render_stream_layouts = Rails.gem_version >= Gem::Version.new("8.0")
+
   test "create with respond to" do
     post messages_path
     assert_redirected_to message_path(id: 1)
@@ -12,18 +14,24 @@ class Turbo::StreamsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "inline turbo streams render with an explicit layout" do
+  test "inline turbo streams render with an explicit layout on Rails 8 and later" do
     { default: "layout", named: "named-layout" }.each do |layout, target|
       get inline_stream_path(layout: layout), as: :turbo_stream
 
       assert_equal Mime[:turbo_stream].to_s, response.media_type
+      assert_turbo_stream action: :append, target: "messages"
+      assert_turbo_stream action: :remove, target: "stale-message" if layout == :named
+
+      unless render_stream_layouts
+        assert_no_turbo_stream action: :update
+        next
+      end
+
       assert_turbo_stream action: :update, target: target do |stream|
         if layout == :named
           assert_equal "<template>Named layout from assigns</template>", stream.children.to_html
         end
       end
-      assert_turbo_stream action: :append, target: "messages"
-      assert_turbo_stream action: :remove, target: "stale-message" if layout == :named
     end
   end
 
@@ -36,12 +44,17 @@ class Turbo::StreamsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "inline turbo streams honor explicit layout lookup formats" do
+  test "inline turbo streams honor explicit layout lookup formats on Rails 8 and later" do
     get inline_stream_path(layout: "html"), as: :turbo_stream
 
     assert_equal Mime[:turbo_stream].to_s, response.media_type
-    assert_turbo_stream action: :update, target: "html-layout"
-    assert_turbo_stream action: :append, target: "messages"
+    assert_turbo_stream status: :accepted, action: :append, target: "messages"
+
+    if render_stream_layouts
+      assert_turbo_stream status: :accepted, action: :update, target: "html-layout"
+    else
+      assert_no_turbo_stream status: :accepted, action: :update
+    end
   end
 
   test "a nil or false inline turbo stream falls back to rendering a template" do
