@@ -17,7 +17,7 @@ module Turbo::Streams::TurboStreamsTagBuilder
   private
 
   def _include_layout?(options)
-    return false if options.key?(:turbo_stream) && !options.key?(:layout)
+    return false if options[:turbo_stream] && !options.key?(:layout)
 
     super
   end

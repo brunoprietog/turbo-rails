@@ -36,6 +36,23 @@ class Turbo::StreamsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "inline turbo streams honor explicit layout lookup formats" do
+    get inline_stream_path(layout: "html"), as: :turbo_stream
+
+    assert_equal Mime[:turbo_stream].to_s, response.media_type
+    assert_turbo_stream action: :update, target: "html-layout"
+    assert_turbo_stream action: :append, target: "messages"
+  end
+
+  test "a nil or false inline turbo stream falls back to rendering a template" do
+    %w[template template_explicit].each do |layout|
+      get inline_stream_path(layout: layout), as: :turbo_stream
+
+      assert_turbo_stream action: :update, target: "layout"
+      assert_turbo_stream action: :update, target: "fallback"
+    end
+  end
+
   test "show all turbo actions" do
     message_1, message_5 = Message.create!([{ id: 1, content: "My message" }, { id: 5, content: "OLLA!" }])
 
