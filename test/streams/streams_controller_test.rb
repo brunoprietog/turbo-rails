@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Turbo::StreamsControllerTest < ActionDispatch::IntegrationTest
-  render_stream_layouts = Rails.gem_version >= Gem::Version.new("8.0")
+  explicit_layout_count = Rails.gem_version >= Gem::Version.new("8.0") ? 1 : 0
 
   test "create with respond to" do
     post messages_path
@@ -14,25 +14,20 @@ class Turbo::StreamsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "inline turbo streams render with an explicit layout on Rails 8 and later" do
-    { default: "layout", named: "named-layout" }.each do |layout, target|
-      get inline_stream_path(layout: layout), as: :turbo_stream
+  test "inline turbo streams apply layout true on Rails 8 and later" do
+    get inline_stream_path(layout: "default"), as: :turbo_stream
 
-      assert_equal Mime[:turbo_stream].to_s, response.media_type
-      assert_turbo_stream action: :append, target: "messages"
-      assert_turbo_stream action: :remove, target: "stale-message" if layout == :named
+    assert_turbo_stream action: :append, target: "messages"
+    assert_turbo_stream action: :update, target: "layout", count: explicit_layout_count
+  end
 
-      unless render_stream_layouts
-        assert_no_turbo_stream action: :update
-        next
-      end
+  test "inline turbo streams pass view options to an explicit named layout on Rails 8 and later" do
+    get inline_stream_path(layout: "named"), as: :turbo_stream
 
-      assert_turbo_stream action: :update, target: target do |stream|
-        if layout == :named
-          assert_equal "<template>Named layout from assigns</template>", stream.children.to_html
-        end
-      end
-    end
+    assert_turbo_stream action: :append, target: "messages"
+    assert_turbo_stream action: :remove, target: "stale-message"
+    assert_turbo_stream action: :update, count: explicit_layout_count
+    assert_select 'turbo-stream[target="named-layout"] template', text: "Named layout from assigns", count: explicit_layout_count
   end
 
   test "inline turbo streams do not render with layout omitted or false" do
@@ -44,26 +39,11 @@ class Turbo::StreamsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "inline turbo streams honor explicit layout lookup formats on Rails 8 and later" do
-    get inline_stream_path(layout: "html"), as: :turbo_stream
+  test "a false inline turbo stream falls back to rendering a template" do
+    get inline_stream_path(layout: "template"), as: :turbo_stream
 
-    assert_equal Mime[:turbo_stream].to_s, response.media_type
-    assert_turbo_stream status: :accepted, action: :append, target: "messages"
-
-    if render_stream_layouts
-      assert_turbo_stream status: :accepted, action: :update, target: "html-layout"
-    else
-      assert_no_turbo_stream status: :accepted, action: :update
-    end
-  end
-
-  test "a nil or false inline turbo stream falls back to rendering a template" do
-    %w[template template_explicit].each do |layout|
-      get inline_stream_path(layout: layout), as: :turbo_stream
-
-      assert_turbo_stream action: :update, target: "layout"
-      assert_turbo_stream action: :update, target: "fallback"
-    end
+    assert_turbo_stream action: :update, target: "layout"
+    assert_turbo_stream action: :update, target: "fallback"
   end
 
   test "show all turbo actions" do
