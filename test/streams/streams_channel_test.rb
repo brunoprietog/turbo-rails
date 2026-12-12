@@ -187,6 +187,13 @@ class Turbo::StreamsChannelTest < ActionCable::Channel::TestCase
     end
   end
 
+  test "broadcasting refresh later to a blank stream does not enqueue a job" do
+    assert_no_enqueued_jobs(only: Turbo::Streams::BroadcastStreamJob) do
+      Turbo::StreamsChannel.broadcast_refresh_later_to nil
+      Turbo::StreamsChannel.broadcast_refresh_later_to " "
+    end
+  end
+
   test "broadcasting refresh later is debounced" do
     assert_broadcast_on "stream", turbo_stream_refresh_tag do
       assert_broadcasts("stream", 1) do
