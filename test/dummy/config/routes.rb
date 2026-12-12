@@ -7,7 +7,7 @@ Rails.application.routes.draw do
       get :section
     end
   end
-  resources :tabs
+  resources :tabs, only: [ :index, :show ]
   resources :trays
   resources :posts
   resources :notifications
